@@ -4,6 +4,8 @@ AI-powered citizen service assistant. Citizens learn what a government service n
 
 Stack: Flask, SQLite, Bootstrap 5, Leaflet + OpenStreetMap, Chart.js, Google Gemini (optional, with rule-based fallback).
 
+https://counterslot-ai.onrender.com
+
 ## Setup
 
 ```bash
