@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% block title %}Find Nearby Centres{% endblock %}
+{% block page_title %}Find Nearby Centres{% endblock %}
+{% block head %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
+{% block content %}
+<div class="demo-flag mb-3"><i class="bi bi-info-circle"></i> Sample centres around Chennai for demonstration. Status and waiting times are updated by operators in this demo.</div>
+<div class="cs-card mb-3"><div class="cs-card-body">
+  <div class="row g-2 align-items-end">
+    <div class="col-lg-5">
+      <div class="small fw-semibold mb-1">Filters</div>
+      <div class="d-flex flex-wrap gap-2" id="filters">
+        <button class="filter-btn" data-type="e-Sevai Maiyam">e-Sevai Maiyam</button>
+        <button class="filter-btn" data-type="CSC">CSC</button>
+        <button class="filter-btn" data-type="Bank Branch">Bank Branch</button>
+        <button class="filter-btn" id="fAvail"><i class="bi bi-lightning-charge"></i> Available Now</button>
+        <button class="filter-btn" id="fWait"><i class="bi bi-hourglass-split"></i> Lowest Waiting Time</button>
+      </div>
+    </div>
+    <div class="col-md-4 col-lg-3">
+      <label class="form-label small fw-semibold mb-1" for="svcFilter">Service</label>
+      <select class="form-select form-select-sm" id="svcFilter"><option value="">All services</option>
+        {% for s in services %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+    </div>
+    <div class="col-md-8 col-lg-4">
+      <label class="form-label small fw-semibold mb-1" for="areaSelect">Your location</label>
+      <div class="input-group input-group-sm">
+        <select class="form-select" id="areaSelect"></select>
+        <button class="btn btn-primary" id="locateBtn" type="button"><i class="bi bi-crosshair"></i> Use my location</button>
+      </div>
+    </div>
+  </div>
+  <div class="small text-muted mt-2" id="locInfo"></div>
+</div></div>
+
+<div class="row g-3">
+  <div class="col-xl-5 order-2 order-xl-1">
+    <div class="d-flex justify-content-between align-items-center mb-2"><div class="fw-semibold" id="countInfo"></div><div class="tiny text-muted">Auto-refreshes every 15s</div></div>
+    <div class="centre-list" id="centreList"></div>
+  </div>
+  <div class="col-xl-7 order-1 order-xl-2">
+    <div class="cs-card mb-3"><div class="cs-card-body p-2"><div id="map"></div></div></div>
+    <div id="detailCard"><div class="cs-card"><div class="empty"><i class="bi bi-cursor"></i>Select a marker or a centre to see its information card.</div></div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+var AREAS = [
+  ['Chennai Central', 13.0827, 80.2707], ['T. Nagar', 13.0418, 80.2341], ['Anna Nagar', 13.0850, 80.2101],
+  ['Adyar', 13.0012, 80.2565], ['Velachery', 12.9815, 80.2180], ['Tambaram', 12.9249, 80.1000],
+  ['Perambur', 13.1186, 80.2330], ['Guindy', 13.0067, 80.2206], ['Egmore', 13.0732, 80.2609], ['Mylapore', 13.0368, 80.2676]
+];
+var SERVICE_NAMES = {{ services|map(attribute='name')|list|tojson }};
+var SERVICE_IDS = {{ services|map(attribute='id')|list|tojson }};
+var me = { lat: AREAS[0][1], lng: AREAS[0][2], label: AREAS[0][0] };
+var centres = [], markers = {}, selectedId = null;
+var filters = { types: [], avail: false, wait: false, service: '' };
+var preService = new URLSearchParams(location.search).get('service');
+
+var map = L.map('map').setView([13.04, 80.22], 11);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+var meMarker = L.marker([me.lat, me.lng], { icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(map).bindTooltip('You are here');
+
+var sel = document.getElementById('areaSelect');
+AREAS.forEach(function (a, i) { var o = document.createElement('option'); o.value = i; o.textContent = a[0]; sel.appendChild(o); });
+sel.addEventListener('change', function () { var a = AREAS[sel.value]; setLocation(a[1], a[2], a[0]); });
+
+function setLocation(lat, lng, label) {
+  me = { lat: lat, lng: lng, label: label };
+  meMarker.setLatLng([lat, lng]);
+  document.getElementById('locInfo').innerHTML = '<i class="bi bi-geo-alt-fill text-primary"></i> Distances measured from: <b>' + esc(label) + '</b>';
+  map.panTo([lat, lng]);
+  render();
+}
+function km(c) {
+  var R = 6371, rad = Math.PI / 180;
+  var dLat = (c.lat - me.lat) * rad, dLng = (c.lng - me.lng) * rad;
+  var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(me.lat * rad) * Math.cos(c.lat * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+document.getElementById('locateBtn').addEventListener('click', function () {
+  var btn = this;
+  if (!navigator.geolocation) { toast('Your browser does not support location. Pick your area from the list.', 'warning'); return; }
+  btn.disabled = true;
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    btn.disabled = false;
+    setLocation(pos.coords.latitude, pos.coords.longitude, 'Your current location');
+    map.setView([pos.coords.latitude, pos.coords.longitude], 12);
+    toast('Using your current location.', 'success');
+  }, function () {
+    btn.disabled = false;
+    toast('Location permission is unavailable. Please choose your area from the list.', 'warning');
+    sel.focus();
+  }, { timeout: 8000 });
+});
+
+document.querySelectorAll('#filters [data-type]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    b.classList.toggle('on');
+    var t = b.dataset.type, i = filters.types.indexOf(t);
+    if (i >= 0) filters.types.splice(i, 1); else filters.types.push(t);
+    render();
+  });
+});
+document.getElementById('fAvail').addEventListener('click', function () { this.classList.toggle('on'); filters.avail = !filters.avail; render(); });
+document.getElementById('fWait').addEventListener('click', function () { this.classList.toggle('on'); filters.wait = !filters.wait; render(); });
+document.getElementById('svcFilter').addEventListener('change', function () { filters.service = this.value; render(); });
+
+function statusBadge(c) { return '<span class="status-badge st-' + c.open_status.toLowerCase() + '">' + c.open_status + '</span>'; }
+function opBadge(c) { return c.operator_available ? '<span class="status-badge st-open">Operator available</span>' : '<span class="status-badge st-closed">Operator away</span>'; }
+function selectedServiceName() {
+  if (!filters.service) return '';
+  return SERVICE_NAMES[SERVICE_IDS.indexOf(Number(filters.service))] || '';
+}
+
+function visibleCentres() {
+  var list = centres.filter(function (c) {
+    if (filters.types.length && filters.types.indexOf(c.type) < 0) return false;
+    if (filters.avail && !c.available_now) return false;
+    if (filters.service && (c.service_ids.indexOf(Number(filters.service)) < 0 || c.paused_ids.indexOf(Number(filters.service)) >= 0)) return false;
+    return true;
+  });
+  function closedLast(a, b) { return (a.open_status === 'Closed') - (b.open_status === 'Closed'); }
+  list.sort(function (a, b) {
+    return closedLast(a, b) || (filters.wait ? (a.wait_minutes - b.wait_minutes) || (km(a) - km(b)) : km(a) - km(b));
+  });
+  return list;
+}
+
+function render() {
+  var list = visibleCentres();
+  document.getElementById('countInfo').textContent = list.length + ' centre' + (list.length === 1 ? '' : 's') + ' found';
+  var html = list.map(function (c) {
+    return '<div class="centre-item ' + (c.id === selectedId ? 'selected' : '') + '" data-id="' + c.id + '">' +
+      '<div class="d-flex justify-content-between align-items-start gap-2"><div class="fw-semibold">' + esc(c.name) + '</div>' + statusBadge(c) + '</div>' +
+      '<div class="small text-muted mb-2">' + esc(c.type) + ' · ' + km(c).toFixed(1) + ' km away</div>' +
+      '<div class="d-flex flex-wrap gap-2 small"><span><i class="bi bi-hourglass-split text-primary"></i> ' + (c.open_status === 'Closed' ? 'Closed' : c.wait_minutes + ' min wait') + '</span>' + opBadge(c) + '</div></div>';
+  }).join('') || '<div class="empty"><i class="bi bi-geo"></i>No centres match these filters.</div>';
+  document.getElementById('centreList').innerHTML = html;
+  document.querySelectorAll('.centre-item').forEach(function (el) {
+    el.addEventListener('click', function () { selectCentre(Number(el.dataset.id), true); });
+  });
+
+  Object.keys(markers).forEach(function (id) { map.removeLayer(markers[id]); delete markers[id]; });
+  list.forEach(function (c) {
+    var icon = L.divIcon({ className: '', html: '<div class="pin ' + c.open_status + '"><i class="bi bi-' + (c.type === 'Bank Branch' ? 'bank' : 'building') + '"></i></div>', iconSize: [30, 30], iconAnchor: [15, 30] });
+    var m = L.marker([c.lat, c.lng], { icon: icon }).addTo(map);
+    m.bindPopup('<b>' + esc(c.name) + '</b><br>' + esc(c.open_status) + ' · ' + km(c).toFixed(1) + ' km');
+    m.on('click', function () { selectCentre(c.id, false); });
+    markers[c.id] = m;
+  });
+  if (selectedId && !list.some(function (c) { return c.id === selectedId; })) { selectedId = null; }
+  if (selectedId) showDetail();
+}
+
+function selectCentre(id, pan) {
+  selectedId = id;
+  var c = centres.filter(function (x) { return x.id === id; })[0];
+  if (pan && c) { map.setView([c.lat, c.lng], 14); if (markers[id]) markers[id].openPopup(); }
+  document.querySelectorAll('.centre-item').forEach(function (el) { el.classList.toggle('selected', Number(el.dataset.id) === id); });
+  showDetail();
+  var card = document.getElementById('detailCard');
+  if (window.innerWidth < 1200) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function showDetail() {
+  var c = centres.filter(function (x) { return x.id === selectedId; })[0];
+  if (!c) return;
+  var svc = selectedServiceName();
+  var tags = c.service_names.map(function (n) { return '<span class="service-tag">' + esc(n) + '</span>'; }).join('');
+  var paused = c.paused_names.map(function (n) { return '<span class="service-tag" style="background:#fde8e8;color:#b91c1c">' + esc(n) + ' (unavailable)</span>'; }).join('');
+  document.getElementById('detailCard').innerHTML =
+    '<div class="cs-card"><div class="cs-card-body">' +
+    '<div class="d-flex justify-content-between align-items-start gap-2 mb-3"><div><div class="h5 mb-1">' + esc(c.name) + '</div><span class="type-badge">' + esc(c.type) + '</span></div>' + statusBadge(c) + '</div>' +
+    '<div class="row"><div class="col-md-6">' +
+    '<div class="info-line"><i class="bi bi-geo-alt"></i><span>' + esc(c.address) + '</span></div>' +
+    '<div class="info-line"><i class="bi bi-signpost"></i><span>' + km(c).toFixed(1) + ' km from ' + esc(me.label) + '</span></div>' +
+    '<div class="info-line"><i class="bi bi-clock"></i><span>' + esc(c.opening_hours) + '</span></div>' +
+    '<div class="info-line"><i class="bi bi-telephone"></i><span>' + esc(c.phone) + '</span></div></div>' +
+    '<div class="col-md-6">' +
+    '<div class="info-line"><i class="bi bi-person-check"></i><span>' + opBadge(c) + '</span></div>' +
+    '<div class="info-line"><i class="bi bi-hourglass-split"></i><span>Estimated waiting time: <b>' + (c.open_status === 'Closed' ? 'Not accepting visitors' : c.wait_minutes + ' minutes') + '</b></span></div>' +
+    '<div class="info-line"><i class="bi bi-arrow-repeat"></i><span class="small text-muted">Updated ' + esc(c.updated_at) + '</span></div></div></div>' +
+    '<div class="mt-2 mb-3"><div class="small fw-semibold mb-1">Available services</div>' + (tags || '<span class="small text-muted">None right now</span>') + paused + '</div>' +
+    '<div class="d-flex flex-wrap gap-2">' +
+    '<a class="btn btn-primary btn-sm" href="/book?centre=' + c.id + (filters.service ? '&service=' + filters.service : '') + '"><i class="bi bi-calendar-check"></i> Book appointment</a>' +
+    '<button class="btn btn-success btn-sm js-wa" data-phone="' + esc(c.whatsapp) + '" data-service="' + esc(svc) + '"><i class="bi bi-whatsapp"></i> WhatsApp operator</button>' +
+    '<a class="btn btn-outline-primary btn-sm" href="/verify?centre=' + c.id + (filters.service ? '&service=' + filters.service : '') + '"><i class="bi bi-shield-check"></i> Verify</a>' +
+    '<a class="btn btn-outline-secondary btn-sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + c.lat + ',' + c.lng + '"><i class="bi bi-sign-turn-right"></i> Directions</a></div>' +
+    '</div></div>';
+}
+
+function load(first) {
+  apiGet('/api/centres').then(function (res) {
+    if (!res.ok) { toast(res.error || 'Could not load centres.', 'error'); return; }
+    centres = res.centres;
+    render();
+    if (first) {
+      var preCentre = Number(new URLSearchParams(location.search).get('centre'));
+      if (preCentre) selectCentre(preCentre, true);
+    }
+  });
+}
+if (preService) { filters.service = preService; document.getElementById('svcFilter').value = preService; }
+setLocation(me.lat, me.lng, me.label);
+load(true);
+setInterval(function () { if (!document.hidden) load(false); }, 15000);
+</script>
+{% endblock %}

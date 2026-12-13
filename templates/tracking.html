@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Application Tracking{% endblock %}
+{% block page_title %}Application Tracking{% endblock %}
+{% block content %}
+<div class="demo-flag mb-3"><i class="bi bi-info-circle"></i> Statuses here are entered by you and simulated for the demo. CounterSlot AI does not connect to live government tracking.</div>
+
+{% if reminders %}
+<div class="mb-3">
+  <div class="fw-semibold mb-2"><i class="bi bi-bell text-primary"></i> Reminders</div>
+  {% for kind, icon, title, text in reminders %}
+    <div class="reminder {{ kind }}"><i class="bi {{ icon }}"></i><div><div class="fw-semibold">{{ title }}</div><div class="small">{{ text }}</div></div></div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-xl-8">
+    {% for a in apps %}
+    <div class="cs-card mb-3"><div class="cs-card-body">
+      <div class="d-flex flex-wrap justify-content-between gap-2">
+        <div><div class="fw-semibold fs-6">{{ a.service_name }}</div><div class="small text-muted">ID {{ a.app_ref }} · {{ a.centre_name }}</div></div>
+        <span class="status-badge st-{{ a.status|lower|replace(' ', '-') }} align-self-start">{{ a.status }}</span>
+      </div>
+      <div class="stepper">
+        {% for step in a.steps %}
+          {% set done = loop.index0 < a.step_index %}
+          {% set now = loop.index0 == a.step_index %}
+          <div class="st {{ 'done' if done }} {{ ('now ' ~ a.step_state) if now }}">
+            <div class="dot">{% if done or (now and a.step_state == 'success') %}<i class="bi bi-check-lg"></i>{% elif now and a.step_state == 'danger' %}<i class="bi bi-x-lg"></i>{% elif now and a.step_state == 'warning' %}<i class="bi bi-exclamation-lg"></i>{% else %}{{ loop.index }}{% endif %}</div>
+            {{ 'Rejected' if (now and a.status == 'Rejected') else ('Documents Required' if (now and a.status == 'Documents Required') else step) }}
+          </div>
+        {% endfor %}
+      </div>
+      <div class="row small g-2 mt-1">
+        <div class="col-6 col-md-4"><span class="text-muted">Submitted</span><div class="fw-semibold">{{ a.pretty_submitted }}</div></div>
+        <div class="col-6 col-md-4"><span class="text-muted">Expected completion</span><div class="fw-semibold">{{ a.pretty_expected }}
+          {% if a.status not in ('Approved', 'Rejected') %}<span class="text-muted fw-normal">({{ ('in ' ~ a.days_left ~ ' days') if a.days_left > 0 else ('today' if a.days_left == 0 else (-a.days_left ~ ' days overdue')) }})</span>{% endif %}</div></div>
+        <div class="col-12 col-md-4 d-flex gap-2 justify-content-md-end align-items-center flex-wrap">
+          <select class="form-select form-select-sm w-auto status-sel" data-id="{{ a.id }}" aria-label="Set status (demo)">
+            {% for s in statuses %}<option {{ 'selected' if s == a.status }}>{{ s }}</option>{% endfor %}</select>
+          {% if a.status not in ('Approved', 'Rejected') %}<button class="btn btn-primary btn-sm adv-btn" data-id="{{ a.id }}" title="Simulate the next status update"><i class="bi bi-skip-forward"></i> Simulate update</button>{% endif %}
+          <button class="btn btn-outline-danger btn-sm del-btn" data-id="{{ a.id }}" aria-label="Remove"><i class="bi bi-trash"></i></button>
+        </div>
+      </div>
+    </div></div>
+    {% else %}
+    <div class="cs-card"><div class="empty py-5"><i class="bi bi-clipboard-x"></i>No applications yet. Add one using the form.</div></div>
+    {% endfor %}
+  </div>
+
+  <div class="col-xl-4">
+    <div class="cs-card"><div class="cs-card-body">
+      <div class="cs-card-title"><i class="bi bi-plus-circle"></i> Add an application</div>
+      <form id="appForm" novalidate>
+        <div class="mb-2"><label class="form-label small fw-semibold" for="fRef">Application ID</label>
+          <input class="form-control" id="fRef" maxlength="30" placeholder="e.g. IC-2612-45821" required></div>
+        <div class="mb-2"><label class="form-label small fw-semibold" for="fSvc">Service name</label>
+          <input class="form-control" id="fSvc" list="svcList" maxlength="80" placeholder="e.g. Income Certificate" required>
+          <datalist id="svcList">{% for s in services %}<option value="{{ s.name }}">{% endfor %}</datalist></div>
+        <div class="mb-2"><label class="form-label small fw-semibold" for="fCentre">Service centre</label>
+          <input class="form-control" id="fCentre" list="centreList" maxlength="80" placeholder="Where you applied" required>
+          <datalist id="centreList">{% for c in centres %}<option value="{{ c.name }}">{% endfor %}</datalist></div>
+        <div class="row g-2 mb-2">
+          <div class="col-6"><label class="form-label small fw-semibold" for="fSub">Submission date</label><input class="form-control" type="date" id="fSub" max="{{ today }}" value="{{ today }}" required></div>
+          <div class="col-6"><label class="form-label small fw-semibold" for="fExp">Expected completion</label><input class="form-control" type="date" id="fExp" required></div>
+        </div>
+        <div class="mb-3"><label class="form-label small fw-semibold" for="fStatus">Current status</label>
+          <select class="form-select" id="fStatus">{% for s in statuses %}<option>{{ s }}</option>{% endfor %}</select></div>
+        <button class="btn btn-primary w-100" type="submit"><i class="bi bi-plus-lg"></i> Add application</button>
+      </form>
+    </div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var exp = document.getElementById('fExp');
+  var d = new Date(); d.setDate(d.getDate() + 15);
+  exp.value = d.toISOString().slice(0, 10);
+})();
+document.getElementById('appForm').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var btn = e.target.querySelector('button[type=submit]');
+  var data = { app_ref: fRef.value, service_name: fSvc.value, centre_name: fCentre.value, submitted_date: fSub.value, expected_date: fExp.value, status: fStatus.value };
+  if (!data.app_ref.trim() || !data.service_name.trim() || !data.centre_name.trim() || !data.submitted_date || !data.expected_date) return toast('Please fill in every field.', 'warning');
+  act(btn, '/api/applications', data);
+});
+document.querySelectorAll('.status-sel').forEach(function (s) {
+  s.addEventListener('change', function () { act(null, '/api/applications/' + s.dataset.id + '/status', { status: s.value }); });
+});
+document.querySelectorAll('.adv-btn').forEach(function (b) {
+  b.addEventListener('click', function () { act(b, '/api/applications/' + b.dataset.id + '/status', { status: 'advance' }); });
+});
+document.querySelectorAll('.del-btn').forEach(function (b) {
+  b.addEventListener('click', function () { if (confirm('Remove this application from tracking?')) act(b, '/api/applications/' + b.dataset.id + '/delete'); });
+});
+</script>
+{% endblock %}

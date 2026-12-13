@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}AI Service Assistant{% endblock %}
+{% block page_title %}AI Service Assistant{% endblock %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="cs-card chat-wrap">
+      <div class="chat-log" id="chatLog">
+        <div class="msg bot"><div class="bubble">Vanakkam! I can help with income, community and nativity certificates, ration card, Aadhaar update, voter ID, PAN card, birth and death certificates and bank passbook services.
+
+You can type in English, Tamil, Hindi or Tanglish.</div>
+          <div class="msg-meta">CounterSlot AI</div></div>
+      </div>
+      <form class="chat-input" id="chatForm">
+        <div class="input-group">
+          <input class="form-control" id="chatText" maxlength="500" autocomplete="off" placeholder="Type your question, e.g. Enakku community certificate venum" aria-label="Your question">
+          <button class="btn btn-primary px-4" id="sendBtn" type="submit"><i class="bi bi-send"></i> Send</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="cs-card mb-3"><div class="cs-card-body">
+      <div class="cs-card-title"><i class="bi bi-lightbulb"></i> Try asking</div>
+      <div class="d-flex flex-column gap-2">
+        {% for p in ['I want to apply for an income certificate.', 'Enakku community certificate venum.', 'I need to update my Aadhaar address.', 'I want to apply for a ration card.', 'எனக்கு பிறப்புச் சான்றிதழ் வேண்டும்', 'मुझे पैन कार्ड बनवाना है'] %}
+          <button class="chip chip-light text-start example" type="button">{{ p }}</button>
+        {% endfor %}
+      </div>
+    </div></div>
+    <div class="cs-card"><div class="cs-card-body">
+      <div class="cs-card-title"><i class="bi bi-shield-exclamation"></i> About the answers</div>
+      <p class="small text-muted mb-2">The AI understands your language. The procedure, documents, charges and timelines come from a fixed service knowledge base, so nothing is invented.</p>
+      <p class="small text-muted mb-0">Items marked <span class="confirm-tag">Confirm</span> must be checked with the official portal or the centre.</p>
+      <div class="small mt-3" id="modeInfo"></div>
+    </div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var log = document.getElementById('chatLog');
+  var form = document.getElementById('chatForm');
+  var input = document.getElementById('chatText');
+  var sendBtn = document.getElementById('sendBtn');
+  var lastService = null;
+  var history = [];
+
+  function scroll() { log.scrollTop = log.scrollHeight; }
+  function addUser(text) {
+    var d = document.createElement('div');
+    d.className = 'msg user';
+    d.innerHTML = '<div class="bubble">' + esc(text) + '</div>';
+    log.appendChild(d); scroll();
+  }
+  function addTyping() {
+    var d = document.createElement('div');
+    d.className = 'msg bot'; d.id = 'typing';
+    d.innerHTML = '<div class="bubble typing"><span></span><span></span><span></span></div>';
+    log.appendChild(d); scroll();
+  }
+  function addBot(res) {
+    var t = document.getElementById('typing'); if (t) t.remove();
+    var d = document.createElement('div');
+    d.className = 'msg bot';
+    var html = '<div class="bubble">' + esc(res.reply) + '</div>';
+    if (res.service) html += renderServiceCard(res.service, res.checklist);
+    html += '<div class="msg-meta">CounterSlot AI · ' + (res.mode === 'gemini' ? 'Gemini understanding' : 'Rule-based mode') + ' · ' + esc(res.language) + '</div>';
+    d.innerHTML = html;
+    log.appendChild(d); scroll();
+    document.getElementById('modeInfo').innerHTML = res.mode === 'gemini'
+      ? '<i class="bi bi-check-circle text-success"></i> Gemini is understanding your messages.'
+      : '<i class="bi bi-cpu text-warning"></i> Running in rule-based fallback mode.' +
+        (res.fallback_reason ? '<div class="text-muted mt-1">Reason: ' + esc(res.fallback_reason) + '</div>' : '');
+  }
+
+  function ask(text) {
+    text = text.trim();
+    if (!text) return;
+    addUser(text); addTyping();
+    input.value = ''; sendBtn.disabled = true;
+    api('/api/chat', { data: { message: text, last_service: lastService, history: history.slice(-4) } }).then(function (res) {
+      sendBtn.disabled = false;
+      if (!res.ok) {
+        var t = document.getElementById('typing'); if (t) t.remove();
+        toast(res.error || 'The assistant could not answer.', 'error');
+        return;
+      }
+      history.push(text);
+      if (res.service) lastService = res.service.slug;
+      addBot(res);
+    });
+  }
+
+  form.addEventListener('submit', function (e) { e.preventDefault(); ask(input.value); });
+  document.querySelectorAll('.example').forEach(function (b) { b.addEventListener('click', function () { ask(b.textContent); }); });
+  var initial = {{ initial|tojson }};
+  if (initial) ask(initial); else input.focus();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}My Documents{% endblock %}
+{% block page_title %}My Documents{% endblock %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="cs-card mb-3"><div class="cs-card-body">
+      <div class="cs-card-title"><i class="bi bi-cloud-arrow-up"></i> Add a document</div>
+      <form id="docForm" class="dropzone" enctype="multipart/form-data">
+        <div class="row g-2">
+          <div class="col-md-6"><label class="form-label small fw-semibold" for="docName">Document</label>
+            <select class="form-select" id="docName" name="name">
+              {% for n in doc_types %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+              <option value="Other">Other (type a name)</option>
+            </select></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold" for="docCat">Category</label>
+            <select class="form-select" id="docCat" name="category">
+              {% for c in categories %}<option>{{ c }}</option>{% endfor %}
+            </select></div>
+          <div class="col-12 d-none" id="customWrap"><input class="form-control" name="custom_name" maxlength="60" placeholder="Document name"></div>
+          <div class="col-12"><label class="form-label small fw-semibold" for="docFile">File (PDF, JPG or PNG, up to 5 MB)</label>
+            <input class="form-control" type="file" id="docFile" name="file" accept=".pdf,.jpg,.jpeg,.png">
+            <div class="form-text">Leave empty if you only have a physical copy. The document will still count as available.</div></div>
+          <div class="col-12"><button class="btn btn-primary" type="submit"><i class="bi bi-plus-circle"></i> Save document</button></div>
+        </div>
+      </form>
+    </div></div>
+
+    <div class="cs-card"><div class="cs-card-body">
+      <div class="cs-card-title"><i class="bi bi-files"></i> Uploaded documents <span class="badge bg-light text-dark ms-1">{{ docs|length }}</span></div>
+      {% if docs %}
+      <div class="table-responsive"><table class="table align-middle mb-0">
+        <thead><tr><th>Document</th><th>Category</th><th>File</th><th>Available</th><th></th></tr></thead>
+        <tbody>
+        {% for d in docs %}
+          <tr>
+            <td class="fw-semibold">{{ d.name }}<div class="tiny text-muted fw-normal">{{ d.uploaded_at[:10]|pdate }}</div></td>
+            <td><span class="type-badge">{{ d.category }}</span></td>
+            <td>{% if d.stored_name %}<a href="{{ url_for('document_file', doc_id=d.id) }}" target="_blank" class="small"><i class="bi bi-paperclip"></i> {{ d.original_name|truncate(18) }}</a>{% else %}<span class="small text-muted">Physical copy</span>{% endif %}</td>
+            <td><div class="form-check form-switch"><input class="form-check-input toggle-doc" type="checkbox" role="switch" data-id="{{ d.id }}" {{ 'checked' if d.available }} aria-label="Available"></div></td>
+            <td class="text-end"><button class="btn btn-sm btn-outline-danger del-doc" data-id="{{ d.id }}" aria-label="Delete"><i class="bi bi-trash"></i></button></td>
+          </tr>
+        {% endfor %}
+        </tbody></table></div>
+      {% else %}
+        <div class="empty"><i class="bi bi-folder-x"></i>No documents yet. Add your first document above.</div>
+      {% endif %}
+    </div></div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="cs-card"><div class="cs-card-body">
+      <div class="cs-card-title"><i class="bi bi-list-check"></i> Personalised checklist</div>
+      <label class="form-label small fw-semibold" for="svcSelect">Selected service</label>
+      <select class="form-select mb-3" id="svcSelect">
+        <option value="">Choose a service</option>
+        {% for s in services %}<option value="{{ s.id }}" {{ 'selected' if s.id == selected }}>{{ s.name }}</option>{% endfor %}
+      </select>
+      <div id="checklistBox"><div class="empty"><i class="bi bi-hand-index"></i>Select a service to see which documents you have and which are missing.</div></div>
+    </div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+var DOC_TYPES = {{ doc_types|tojson }};
+var nameSel = document.getElementById('docName'), catSel = document.getElementById('docCat');
+function syncCategory() {
+  document.getElementById('customWrap').classList.toggle('d-none', nameSel.value !== 'Other');
+  catSel.value = DOC_TYPES[nameSel.value] || 'Other';
+}
+nameSel.addEventListener('change', syncCategory); syncCategory();
+
+document.getElementById('docForm').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var btn = e.target.querySelector('button[type=submit]');
+  var file = document.getElementById('docFile').files[0];
+  if (file && file.size > 5 * 1024 * 1024) { toast('File is larger than 5 MB.', 'error'); return; }
+  btn.disabled = true;
+  api('/api/documents', { form: new FormData(e.target) }).then(function (res) {
+    btn.disabled = false;
+    if (res.ok) { toastAfterReload(res.message); location.reload(); } else toast(res.error, 'error');
+  });
+});
+document.querySelectorAll('.toggle-doc').forEach(function (t) {
+  t.addEventListener('change', function () {
+    api('/api/documents/' + t.dataset.id + '/toggle').then(function (res) {
+      if (res.ok) { toast(res.available ? 'Marked as available.' : 'Marked as not available.', 'success'); loadChecklist(); }
+      else { t.checked = !t.checked; toast(res.error, 'error'); }
+    });
+  });
+});
+document.querySelectorAll('.del-doc').forEach(function (b) {
+  b.addEventListener('click', function () {
+    if (confirm('Remove this document?')) act(b, '/api/documents/' + b.dataset.id + '/delete');
+  });
+});
+
+var svcSelect = document.getElementById('svcSelect'), box = document.getElementById('checklistBox');
+function loadChecklist() {
+  if (!svcSelect.value) return;
+  box.innerHTML = '<div class="text-center py-4"><span class="spinner-border text-primary"></span></div>';
+  apiGet('/api/checklist?service_id=' + svcSelect.value).then(function (res) {
+    if (!res.ok) { box.innerHTML = ''; toast(res.error, 'error'); return; }
+    var c = res.checklist;
+    var html = '<div class="d-flex justify-content-between small mb-1"><span class="fw-semibold">' + c.required_have + ' of ' + c.required_total + ' required documents ready</span><span>' + c.percent + '%</span></div>' +
+      '<div class="progress mb-3"><div class="progress-bar ' + (c.percent === 100 ? 'bg-success' : '') + '" style="width:' + c.percent + '%"></div></div>';
+    c.items.forEach(function (i) {
+      var cls = i.have ? 'have' : (i.optional ? 'opt' : 'miss');
+      var icon = i.have ? '<i class="bi bi-check-circle-fill text-success state"></i>' : (i.optional ? '<i class="bi bi-dash-circle text-warning state"></i>' : '<i class="bi bi-x-circle-fill text-danger state"></i>');
+      var label = i.have ? 'Available' : (i.optional ? 'Optional, missing' : 'Missing');
+      html += '<div class="check-item ' + cls + '">' + icon + '<div class="flex-grow-1"><div class="fw-semibold small">' + esc(i.name) + '</div><div class="tiny text-muted">' + label + '</div></div>' +
+        (i.have ? '' : '<button class="btn btn-sm btn-outline-primary mark-btn" data-name="' + esc(i.name) + '">Mark available</button>') + '</div>';
+    });
+    html += c.missing.length
+      ? '<div class="alert alert-warning small mt-3 mb-2"><b>Missing:</b> ' + esc(c.missing.join(', ')) + '</div>'
+      : '<div class="alert alert-success small mt-3 mb-2">You have every required document. You are ready to book.</div>';
+    html += '<div class="d-flex gap-2 flex-wrap"><a class="btn btn-primary btn-sm" href="/centres?service=' + svcSelect.value + '"><i class="bi bi-geo-alt"></i> Find centres</a>' +
+      '<a class="btn btn-outline-primary btn-sm" href="/book?service=' + svcSelect.value + '"><i class="bi bi-calendar-check"></i> Book</a></div>';
+    box.innerHTML = html;
+    box.querySelectorAll('.mark-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        b.disabled = true;
+        api('/api/documents/mark', { data: { name: b.dataset.name } }).then(function (r) {
+          if (r.ok) { toastAfterReload(r.message); location.href = '/documents?service=' + svcSelect.value; }
+          else { b.disabled = false; toast(r.error, 'error'); }
+        });
+      });
+    });
+  });
+}
+svcSelect.addEventListener('change', loadChecklist);
+loadChecklist();
+</script>
+{% endblock %}

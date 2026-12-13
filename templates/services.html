@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Government Services{% endblock %}
+{% block page_title %}Government Services{% endblock %}
+{% block content %}
+<div class="d-flex flex-column flex-sm-row gap-2 mb-3 justify-content-between">
+  <div class="input-group" style="max-width:420px"><span class="input-group-text"><i class="bi bi-search"></i></span>
+    <input class="form-control" id="svcSearch" placeholder="Search services" aria-label="Search services"></div>
+  <div class="demo-flag"><i class="bi bi-info-circle"></i> Sample knowledge base. Confirm charges and timelines with the official portal.</div>
+</div>
+<div class="row g-3" id="svcGrid">
+  {% for s in services %}
+  <div class="col-sm-6 col-xl-4 svc-col" data-name="{{ s.name|lower }} {{ s.description|lower }}">
+    <div class="cs-card hover-lift h-100"><div class="cs-card-body d-flex flex-column h-100">
+      <div class="d-flex align-items-center gap-3 mb-2"><div class="stat-icon"><i class="bi {{ s.icon }}"></i></div>
+        <div><div class="fw-semibold">{{ s.name }}</div><div class="small text-muted">{{ s.name_ta }}</div></div></div>
+      <p class="small text-muted flex-grow-1">{{ s.description }}</p>
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <span class="status-badge {{ 'st-pass' if s.online_available else 'st-warn' }}">{{ 'Online possible' if s.online_available else 'Visit required' }}</span>
+        <span class="status-badge {{ {'Operational': 'st-pass', 'Degraded': 'st-warn', 'Down': 'st-fail'}[s.portal_status] }}">Portal: {{ s.portal_status }} (demo)</span>
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary btn-sm flex-fill details-btn" data-id="{{ s.id }}">View details</button>
+        <a class="btn btn-outline-primary btn-sm" href="{{ url_for('assistant', q='I want to apply for ' ~ s.name) }}"><i class="bi bi-robot"></i> Ask AI</a>
+      </div>
+    </div></div>
+  </div>
+  {% endfor %}
+</div>
+<div class="empty d-none" id="noSvc"><i class="bi bi-search"></i>No service matches your search.</div>
+
+<div class="modal fade" id="svcModal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content" style="border-radius:16px">
+  <div class="modal-header"><h5 class="modal-title">Service details</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body" id="svcModalBody"></div>
+</div></div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+var SERVICES = {{ services|tojson }};
+var modal = new bootstrap.Modal(document.getElementById('svcModal'));
+document.querySelectorAll('.details-btn').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var s = SERVICES.filter(function (x) { return x.id === Number(b.dataset.id); })[0];
+    var body = document.getElementById('svcModalBody');
+    body.innerHTML = '<div class="text-center py-3"><span class="spinner-border text-primary"></span></div>';
+    modal.show();
+    apiGet('/api/checklist?service_id=' + s.id).then(function (res) {
+      body.innerHTML = renderServiceCard(s, res.ok ? res.checklist : null);
+    });
+  });
+});
+document.getElementById('svcSearch').addEventListener('input', function (e) {
+  var term = e.target.value.trim().toLowerCase(), shown = 0;
+  document.querySelectorAll('.svc-col').forEach(function (c) {
+    var match = c.dataset.name.indexOf(term) >= 0;
+    c.classList.toggle('d-none', !match);
+    if (match) shown++;
+  });
+  document.getElementById('noSvc').classList.toggle('d-none', shown > 0);
+});
+</script>
+{% endblock %}

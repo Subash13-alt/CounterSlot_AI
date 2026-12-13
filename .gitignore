@@ -1,0 +1,46 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables & local secrets
+.env
+.env.local
+.env.example
+backend/.env.example
+backend/.env
+frontend/.env.local
+frontend/.env.example
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Frontend dependencies & builds
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+.env
+counterslot.db
+venv/
+__pycache__/
+uploads/*
+!uploads/.gitkeep

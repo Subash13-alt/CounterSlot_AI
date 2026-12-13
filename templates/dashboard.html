@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block content %}
+<div class="hero mb-4">
+  <h2 class="h3">Welcome to CounterSlot AI, {{ user.name.split()[0] }}</h2>
+  <p class="opacity-75 mb-3">Ask about any government service. I will explain the steps, documents and charges, then help you book a slot.</p>
+  <form action="{{ url_for('assistant') }}" method="get" class="d-flex gap-2 flex-column flex-sm-row mb-3" style="max-width:720px">
+    <input class="form-control" name="q" maxlength="300" placeholder="e.g. I want to apply for an income certificate" aria-label="Ask the AI assistant" required>
+    <button class="btn btn-light fw-semibold text-primary px-4 text-nowrap" type="submit"><i class="bi bi-stars"></i> Ask AI</button>
+  </form>
+  <div class="d-flex flex-wrap gap-2">
+    {% for p in ['I want to apply for an income certificate.', 'Enakku community certificate venum.', 'I need to update my Aadhaar address.', 'I want to apply for a ration card.'] %}
+      <a class="chip" href="{{ url_for('assistant', q=p) }}">{{ p }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3"><a class="card-link" href="{{ url_for('documents_page') }}"><div class="cs-card stat-card hover-lift"><div class="stat-icon"><i class="bi bi-folder2-open"></i></div><div><div class="stat-num">{{ doc_count }}</div><div class="stat-label">My Documents</div></div></div></a></div>
+  <div class="col-6 col-xl-3"><a class="card-link" href="{{ url_for('book_page') }}"><div class="cs-card stat-card hover-lift"><div class="stat-icon green"><i class="bi bi-calendar-check"></i></div><div><div class="stat-num">{{ appt_count }}</div><div class="stat-label">My Appointments</div></div></div></a></div>
+  <div class="col-6 col-xl-3"><a class="card-link" href="{{ url_for('tracking_page') }}"><div class="cs-card stat-card hover-lift"><div class="stat-icon amber"><i class="bi bi-clipboard-data"></i></div><div><div class="stat-num">{{ active_count }}</div><div class="stat-label">Active Applications</div></div></div></a></div>
+  <div class="col-6 col-xl-3"><a class="card-link" href="{{ url_for('centres_page') }}"><div class="cs-card stat-card hover-lift"><div class="stat-icon violet"><i class="bi bi-geo-alt"></i></div><div><div class="stat-num">{{ open_count }}</div><div class="stat-label">Nearby Centres Available</div></div></div></a></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="cs-card mb-3"><div class="cs-card-body">
+      <div class="cs-card-title"><i class="bi bi-shield-check"></i> Before You Leave</div>
+      {% if upcoming %}
+        <p class="text-muted small">Check that the centre, operator, service, appointment, documents and portal are ready before you travel.</p>
+        {% for a in upcoming %}
+        <div class="list-row align-items-center">
+          <div class="row-icon"><i class="bi bi-geo-alt"></i></div>
+          <div class="flex-grow-1"><div class="fw-semibold">{{ a.service_name }}</div><div class="small text-muted">{{ a.centre_name }} · {{ a.appt_date|pdate }}, {{ a.appt_time|ptime }}</div></div>
+          <a class="btn btn-verify btn-sm" href="{{ url_for('verify_page', service=a.service_id, centre=a.centre_id) }}">VERIFY BEFORE YOU LEAVE</a>
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="text-muted small mb-3">No upcoming appointments. You can still check any centre before visiting.</p>
+        <a class="btn btn-verify" href="{{ url_for('verify_page') }}">VERIFY BEFORE YOU LEAVE</a>
+      {% endif %}
+    </div></div>
+
+    <div class="cs-card mb-3"><div class="cs-card-body">
+      <div class="d-flex justify-content-between align-items-center"><div class="cs-card-title"><i class="bi bi-calendar-event"></i> Upcoming appointments</div><a class="small" href="{{ url_for('book_page') }}">Book new</a></div>
+      {% for a in upcoming %}
+        <div class="list-row">
+          <div class="row-icon"><i class="bi bi-calendar-check"></i></div>
+          <div class="flex-grow-1"><div class="fw-semibold">{{ a.service_name }} <span class="status-badge {{ 'st-' ~ a.status|lower }}">{{ a.status }}</span></div>
+            <div class="small text-muted">{{ a.centre_name }} · {{ a.appt_date|pdate }} at {{ a.appt_time|ptime }} · ID {{ a.appt_code }}</div></div>
+        </div>
+      {% else %}
+        <div class="empty"><i class="bi bi-calendar-x"></i>No upcoming appointments.</div>
+      {% endfor %}
+    </div></div>
+
+    <div class="cs-card"><div class="cs-card-body">
+      <div class="cs-card-title"><i class="bi bi-clock-history"></i> Recent activity</div>
+      {% for when, icon, text in activity %}
+        <div class="list-row align-items-center"><div class="row-icon"><i class="bi {{ icon }}"></i></div><div class="flex-grow-1 small">{{ text }}</div><div class="tiny text-muted">{{ when[:10]|pdate }}</div></div>
+      {% else %}
+        <div class="empty">Nothing yet.</div>
+      {% endfor %}
+    </div></div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="cs-card mb-3"><div class="cs-card-body">
+      <div class="d-flex justify-content-between align-items-center"><div class="cs-card-title"><i class="bi bi-clipboard-data"></i> Application status</div><a class="small" href="{{ url_for('tracking_page') }}">View all</a></div>
+      {% for a in apps %}
+        <div class="list-row align-items-center">
+          <div class="flex-grow-1"><div class="fw-semibold">{{ a.service_name }}</div><div class="tiny text-muted">{{ a.app_ref }}</div></div>
+          <span class="status-badge st-{{ a.status|lower|replace(' ', '-') }}">{{ a.status }}</span>
+        </div>
+      {% else %}
+        <div class="empty"><i class="bi bi-clipboard-x"></i>No applications tracked yet.</div>
+      {% endfor %}
+    </div></div>
+
+    <div class="cs-card"><div class="cs-card-body">
+      <div class="cs-card-title"><i class="bi bi-stars"></i> Recommended services</div>
+      <p class="small text-muted">Ranked by how ready your documents are.</p>
+      {% for s in recommended %}
+        <a class="card-link" href="{{ url_for('assistant', q='I want to apply for ' ~ s.name) }}">
+          <div class="list-row align-items-center hover-lift rounded">
+            <div class="row-icon"><i class="bi {{ s.icon }}"></i></div>
+            <div class="flex-grow-1"><div class="fw-semibold">{{ s.name }}</div>
+              <div class="progress mt-1"><div class="progress-bar" style="width: {{ s.percent }}%"></div></div></div>
+            <div class="small fw-semibold">{{ s.percent }}%</div>
+          </div>
+        </a>
+      {% endfor %}
+    </div></div>
+  </div>
+</div>
+{% endblock %}

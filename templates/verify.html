@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Before You Leave{% endblock %}
+{% block page_title %}Before You Leave Verification{% endblock %}
+{% block content %}
+<div class="demo-flag mb-3"><i class="bi bi-exclamation-triangle"></i> <b>Simulated demo data.</b> Centre availability and portal status shown here are not live government verification.</div>
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="cs-card"><div class="cs-card-body">
+      <div class="cs-card-title"><i class="bi bi-shield-check"></i> What are you visiting for?</div>
+      {% if upcoming %}
+      <label class="form-label small fw-semibold" for="apptSel">My appointments</label>
+      <select class="form-select mb-3" id="apptSel"><option value="">Pick one (optional)</option>
+        {% for a in upcoming %}<option value="{{ a.service_id }}|{{ a.centre_id }}">{{ a.service_name }} · {{ a.centre_name }} · {{ a.appt_date|pdate }}</option>{% endfor %}</select>
+      {% endif %}
+      <label class="form-label small fw-semibold" for="svcSel">Service</label>
+      <select class="form-select mb-3" id="svcSel">
+        {% for s in services %}<option value="{{ s.id }}" {{ 'selected' if s.id == pre_service }}>{{ s.name }}</option>{% endfor %}</select>
+      <label class="form-label small fw-semibold" for="centreSel">Service centre</label>
+      <select class="form-select mb-3" id="centreSel">
+        {% for c in centres %}<option value="{{ c.id }}" {{ 'selected' if c.id == pre_centre }}>{{ c.name }} ({{ c.open_status }})</option>{% endfor %}</select>
+      <button class="btn btn-verify w-100" id="verifyBtn" type="button">VERIFY BEFORE YOU LEAVE</button>
+    </div></div>
+  </div>
+  <div class="col-lg-8" id="resultCol">
+    <div class="cs-card"><div class="empty py-5"><i class="bi bi-shield-check"></i>Choose a service and a centre, then press <b>Verify before you leave</b>.<br><span class="small">We check the centre, operator, service, appointment, documents and portal.</span></div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+var svcSel = document.getElementById('svcSel'), centreSel = document.getElementById('centreSel');
+var apptSel = document.getElementById('apptSel');
+if (apptSel) apptSel.addEventListener('change', function () {
+  if (!apptSel.value) return;
+  var p = apptSel.value.split('|'); svcSel.value = p[0]; centreSel.value = p[1];
+});
+var ICONS = { pass: 'bi-check-circle-fill', warn: 'bi-exclamation-triangle-fill', fail: 'bi-x-circle-fill' };
+var LABELS = { GREEN: 'GREEN', YELLOW: 'YELLOW', RED: 'RED' };
+var BANNER_ICON = { GREEN: 'bi-shield-fill-check', YELLOW: 'bi-shield-fill-exclamation', RED: 'bi-shield-fill-x' };
+
+function run() {
+  var btn = document.getElementById('verifyBtn');
+  var col = document.getElementById('resultCol');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Checking...';
+  col.innerHTML = '<div class="cs-card"><div class="empty py-5"><span class="spinner-border text-primary mb-3"></span><div>Checking centre, operator, service, appointment, documents and portal...</div></div></div>';
+  api('/api/verify', { data: { service_id: Number(svcSel.value), centre_id: Number(centreSel.value) } }).then(function (res) {
+    btn.disabled = false; btn.textContent = 'VERIFY BEFORE YOU LEAVE';
+    if (!res.ok) { col.innerHTML = ''; toast(res.error, 'error'); return; }
+    var html = '<div class="verify-banner ' + res.level + ' mb-3"><i class="bi ' + BANNER_ICON[res.level] + ' big"></i><div><div class="fw-bold fs-4">' + LABELS[res.level] + '</div><div>' + esc(res.headline) + '</div>' +
+      '<div class="small opacity-75 mt-1">' + esc(res.service.name) + ' at ' + esc(res.centre.name) + ' · checked ' + esc(res.checked_at) + '</div></div></div><div id="rows"></div>';
+    col.innerHTML = html;
+    var rows = document.getElementById('rows');
+    res.checks.forEach(function (c, i) {
+      setTimeout(function () {
+        var d = document.createElement('div');
+        d.className = 'verify-row ' + c.status;
+        d.innerHTML = '<i class="bi ' + ICONS[c.status] + ' vi"></i><div class="flex-grow-1"><div class="fw-semibold">' + esc(c.label) + '</div><div class="small text-muted">' + esc(c.detail) + '</div></div>';
+        rows.appendChild(d);
+        if (i === res.checks.length - 1) afterRows(res, col);
+      }, i * 250);
+    });
+  });
+}
+
+function afterRows(res, col) {
+  var html = '<div class="demo-flag mt-3"><i class="bi bi-info-circle"></i> ' + esc(res.note) + '</div>';
+  var actions = '<div class="d-flex flex-wrap gap-2 mt-3">';
+  if (res.level !== 'RED') {
+    actions += '<button class="btn btn-success js-wa" data-phone="' + esc(res.centre.whatsapp) + '" data-service="' + esc(res.service.name) + '"' + (res.appointment_code ? ' data-appt="' + esc(res.appointment_code) + '"' : '') + '><i class="bi bi-whatsapp"></i> Confirm with operator on WhatsApp</button>';
+  }
+  if (res.checks.some(function (c) { return c.key === 'documents' && c.status !== 'pass'; })) actions += '<a class="btn btn-outline-primary" href="/documents?service=' + res.service.id + '"><i class="bi bi-folder-check"></i> Fix documents</a>';
+  if (res.checks.some(function (c) { return c.key === 'appointment' && c.status !== 'pass'; })) actions += '<a class="btn btn-outline-primary" href="/book?service=' + res.service.id + '&centre=' + res.centre.id + '"><i class="bi bi-calendar-plus"></i> Book a slot</a>';
+  actions += '</div>';
+  html += actions;
+  if (res.alternatives.length) {
+    html += '<div class="cs-card mt-3"><div class="cs-card-body"><div class="cs-card-title"><i class="bi bi-arrow-left-right"></i> Recommended alternative centres</div>';
+    res.alternatives.forEach(function (a) {
+      html += '<div class="list-row align-items-center"><div class="row-icon"><i class="bi bi-geo-alt"></i></div><div class="flex-grow-1"><div class="fw-semibold">' + esc(a.name) + '</div><div class="small text-muted">' + esc(a.type) + ' · ' + a.distance_km + ' km from the original centre · ~' + a.wait_minutes + ' min wait</div></div>' +
+        '<a class="btn btn-primary btn-sm" href="/book?service=' + res.service.id + '&centre=' + a.id + '">Book here</a>' +
+        '<a class="btn btn-outline-primary btn-sm" href="/verify?service=' + res.service.id + '&centre=' + a.id + '">Verify</a></div>';
+    });
+    html += '</div></div>';
+  } else if (res.level === 'RED') {
+    html += '<div class="alert alert-danger mt-3 mb-0"><i class="bi bi-x-octagon"></i> The problem is not the centre. The service portal is down in this demo, so no centre can submit it right now. Try again later.</div>';
+  }
+  col.insertAdjacentHTML('beforeend', html);
+}
+
+document.getElementById('verifyBtn').addEventListener('click', run);
+if (new URLSearchParams(location.search).get('service') && new URLSearchParams(location.search).get('centre')) run();
+</script>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Login{% endblock %}
+{% block public %}
+<div class="login-page">
+  <div class="login-hero d-none d-lg-flex">
+    <div>
+      <div class="sidebar-brand text-white mb-5 p-0"><span class="brand-mark bg-white text-primary"><i class="bi bi-check2"></i></span><span>CounterSlot <b>AI</b></span></div>
+      <h1 class="display-6 fw-bold mb-3">Know before you go.<br>Skip the wasted trip.</h1>
+      <p class="lead opacity-75 mb-4">Understand government services, prepare your documents, find an open service centre, book a slot and verify everything before you leave home.</p>
+      <ul class="list-unstyled login-points">
+        <li><i class="bi bi-robot"></i> AI assistant in English, Tamil, Hindi and Tanglish</li>
+        <li><i class="bi bi-folder-check"></i> Personal checklist of missing documents</li>
+        <li><i class="bi bi-geo-alt"></i> e-Sevai Maiyam, CSC and bank branch finder</li>
+        <li><i class="bi bi-shield-check"></i> "Verify before you leave" green, yellow, red check</li>
+      </ul>
+    </div>
+  </div>
+  <div class="login-form-wrap">
+    <form method="post" class="login-card" novalidate>
+      <div class="d-lg-none sidebar-brand p-0 mb-4"><span class="brand-mark"><i class="bi bi-check2"></i></span><span>CounterSlot <b>AI</b></span></div>
+      <h2 class="h4 fw-bold mb-1">Welcome back</h2>
+      <p class="text-muted mb-4">Log in with your mobile number to continue.</p>
+      {% if error %}<div class="alert alert-danger py-2 small" role="alert"><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>{% endif %}
+      <div class="mb-3">
+        <label class="form-label fw-semibold small" for="mobile">Mobile number</label>
+        <div class="input-group"><span class="input-group-text"><i class="bi bi-phone"></i></span>
+          <input class="form-control" id="mobile" name="mobile" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" value="{{ mobile }}" placeholder="10-digit mobile" required></div>
+      </div>
+      <div class="mb-4">
+        <label class="form-label fw-semibold small" for="password">Password</label>
+        <div class="input-group"><span class="input-group-text"><i class="bi bi-lock"></i></span>
+          <input class="form-control" id="password" type="password" name="password" placeholder="Password" required></div>
+      </div>
+      <button class="btn btn-primary w-100 py-2 fw-semibold" type="submit">Log in</button>
+      <div class="demo-box mt-4">
+        <div class="small fw-semibold mb-2"><i class="bi bi-lightning-charge-fill text-warning"></i> Demo accounts (click to fill)</div>
+        <button type="button" class="demo-fill" data-mobile="9876543210" data-password="citizen123">
+          <i class="bi bi-person"></i><span><b>Citizen</b><br><small>9876543210 / citizen123</small></span></button>
+        <button type="button" class="demo-fill" data-mobile="9876543211" data-password="operator123">
+          <i class="bi bi-shop"></i><span><b>Service Centre Operator</b><br><small>9876543211 / operator123</small></span></button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('.demo-fill').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    document.getElementById('mobile').value = btn.dataset.mobile;
+    document.getElementById('password').value = btn.dataset.password;
+    document.getElementById('password').focus();
+  });
+});
+</script>
+{% endblock %}

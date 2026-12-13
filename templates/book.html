@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Book Appointment{% endblock %}
+{% block page_title %}Book Appointment{% endblock %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-xl-7">
+    <div class="cs-card"><div class="cs-card-body">
+      <form id="bookForm" novalidate>
+        <div class="mb-4">
+          <div class="fw-semibold mb-2"><span class="step-num me-2">1</span>Select a service</div>
+          <select class="form-select" id="svcSel"><option value="">Choose a service</option>
+            {% for s in services %}<option value="{{ s.id }}" {{ 'selected' if s.id == pre_service }}>{{ s.name }}</option>{% endfor %}</select>
+        </div>
+        <div class="mb-4">
+          <div class="fw-semibold mb-2"><span class="step-num me-2">2</span>Select a service centre</div>
+          <select class="form-select" id="centreSel" disabled><option value="">Choose a service first</option></select>
+          <div class="form-text" id="centreHint"></div>
+        </div>
+        <div class="mb-4">
+          <div class="fw-semibold mb-2"><span class="step-num me-2">3</span>Select an available date</div>
+          <div class="d-flex flex-wrap gap-2" id="dateBtns">
+            {% for d in dates %}<button type="button" class="date-btn" data-date="{{ d.iso }}"><small>{{ d.day }}</small><b>{{ d.num }}</b><small>{{ d.month }}</small></button>{% endfor %}
+          </div>
+        </div>
+        <div class="mb-4">
+          <div class="fw-semibold mb-2"><span class="step-num me-2">4</span>Select a time slot</div>
+          <div id="slotBox" class="text-muted small">Choose a centre and a date to see slots.</div>
+        </div>
+        <div class="mb-4">
+          <div class="fw-semibold mb-2"><span class="step-num me-2">5</span>Your requirements <span class="text-muted fw-normal small">(optional)</span></div>
+          <textarea class="form-control" id="reqText" rows="3" maxlength="500" placeholder="e.g. I need this for a college scholarship. I have only a photocopy of my ration card."></textarea>
+        </div>
+        <button class="btn btn-primary px-4 py-2" id="confirmBtn" type="submit"><i class="bi bi-check2-circle"></i> Confirm appointment</button>
+      </form>
+    </div></div>
+  </div>
+
+  <div class="col-xl-5">
+    <div class="cs-card"><div class="cs-card-body">
+      <div class="cs-card-title"><i class="bi bi-calendar-event"></i> My appointments</div>
+      {% for a in appts %}
+      <div class="appt-card">
+        <div class="d-flex justify-content-between gap-2"><div class="fw-semibold">{{ a.service_name }}</div><span class="status-badge st-{{ a.status|lower }}">{{ a.status }}</span></div>
+        <div class="small text-muted">{{ a.centre_name }}</div>
+        <div class="small"><i class="bi bi-calendar3"></i> {{ a.appt_date|pdate }} at {{ a.appt_time|ptime }} · <span class="text-muted">ID {{ a.appt_code }}</span></div>
+        {% if a.requirements %}<div class="small text-muted mt-1">“{{ a.requirements }}”</div>{% endif %}
+        {% if a.status in ('Pending', 'Accepted') %}
+        <div class="d-flex flex-wrap gap-2 mt-2">
+          <a class="btn btn-verify btn-sm" href="{{ url_for('verify_page', service=a.service_id, centre=a.centre_id) }}"><i class="bi bi-shield-check"></i> Verify</a>
+          <button class="btn btn-success btn-sm js-wa" data-phone="{{ a.centre_whatsapp }}" data-service="{{ a.service_name }}" data-appt="{{ a.appt_code }}"><i class="bi bi-whatsapp"></i> WhatsApp</button>
+          <button class="btn btn-outline-danger btn-sm cancel-btn" data-id="{{ a.id }}">Cancel</button>
+        </div>
+        {% endif %}
+      </div>
+      {% else %}
+        <div class="empty"><i class="bi bi-calendar-x"></i>You have not booked anything yet.</div>
+      {% endfor %}
+    </div></div>
+  </div>
+</div>
+
+<div class="modal fade" id="doneModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border-radius:18px">
+  <div class="modal-body text-center p-4">
+    <div class="display-4 text-success"><i class="bi bi-check-circle-fill"></i></div>
+    <h5 class="fw-bold mt-2">Appointment requested</h5>
+    <div class="text-muted small mb-3">The operator will accept your request. You will get a notification.</div>
+    <div class="fact text-start mb-3" id="doneDetails"></div>
+    <div class="d-grid gap-2" id="doneActions"></div>
+  </div>
+</div></div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+var CENTRES = {{ centres|tojson }};
+var state = { date: null, time: null };
+var svcSel = document.getElementById('svcSel'), centreSel = document.getElementById('centreSel');
+var preCentre = {{ (pre_centre or 0)|tojson }};
+
+function fillCentres() {
+  var sid = Number(svcSel.value);
+  centreSel.innerHTML = '';
+  if (!sid) { centreSel.disabled = true; centreSel.innerHTML = '<option value="">Choose a service first</option>'; return; }
+  var list = CENTRES.filter(function (c) { return c.service_ids.indexOf(sid) >= 0 && c.paused_ids.indexOf(sid) < 0; });
+  list.sort(function (a, b) { return a.wait_minutes - b.wait_minutes; });
+  centreSel.disabled = false;
+  centreSel.innerHTML = '<option value="">Choose a centre</option>' + list.map(function (c) {
+    var closed = c.open_status === 'Closed';
+    return '<option value="' + c.id + '"' + (closed ? ' disabled' : '') + '>' + esc(c.name) + ' · ' + c.open_status + (closed ? '' : ' · ~' + c.wait_minutes + ' min wait') + '</option>';
+  }).join('');
+  document.getElementById('centreHint').textContent = list.length ? 'Centres that are closed cannot be booked. Sorted by shortest waiting time.' : 'No centre offers this service right now.';
+  if (preCentre && list.some(function (c) { return c.id === preCentre && c.open_status !== 'Closed'; })) { centreSel.value = preCentre; preCentre = 0; }
+  loadSlots();
+}
+
+function loadSlots() {
+  state.time = null;
+  var box = document.getElementById('slotBox');
+  if (!centreSel.value || !state.date) { box.className = 'text-muted small'; box.textContent = 'Choose a centre and a date to see slots.'; return; }
+  box.innerHTML = '<span class="spinner-border spinner-border-sm text-primary"></span>';
+  apiGet('/api/slots?centre_id=' + centreSel.value + '&date=' + state.date).then(function (res) {
+    if (!res.ok) { box.className = 'text-danger small'; box.textContent = res.error; return; }
+    box.className = '';
+    var free = res.slots.filter(function (s) { return !s.booked && !s.past; }).length;
+    box.innerHTML = '<div class="small text-muted mb-2">' + free + ' slots free. Greyed slots are booked or past.</div><div class="slot-grid">' +
+      res.slots.map(function (s) { return '<button type="button" class="slot-btn" data-time="' + s.time + '"' + (s.booked || s.past ? ' disabled' : '') + '>' + s.label + '</button>'; }).join('') + '</div>';
+    box.querySelectorAll('.slot-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        box.querySelectorAll('.slot-btn').forEach(function (x) { x.classList.remove('on'); });
+        b.classList.add('on'); state.time = b.dataset.time;
+      });
+    });
+  });
+}
+
+document.querySelectorAll('.date-btn').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('.date-btn').forEach(function (x) { x.classList.remove('on'); });
+    b.classList.add('on'); state.date = b.dataset.date; loadSlots();
+  });
+});
+svcSel.addEventListener('change', fillCentres);
+centreSel.addEventListener('change', loadSlots);
+
+document.getElementById('bookForm').addEventListener('submit', function (e) {
+  e.preventDefault();
+  if (!svcSel.value) return toast('Please select a service.', 'warning');
+  if (!centreSel.value) return toast('Please select a service centre.', 'warning');
+  if (!state.date) return toast('Please select a date.', 'warning');
+  if (!state.time) return toast('Please select a time slot.', 'warning');
+  var btn = document.getElementById('confirmBtn');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Booking...';
+  api('/api/appointments', { data: { service_id: Number(svcSel.value), centre_id: Number(centreSel.value), date: state.date, time: state.time, requirements: document.getElementById('reqText').value } }).then(function (res) {
+    btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle"></i> Confirm appointment';
+    if (!res.ok) { toast(res.error, 'error'); loadSlots(); return; }
+    var a = res.appointment;
+    document.getElementById('doneDetails').innerHTML = '<small>Appointment ID</small><div class="h5 mb-2">' + esc(a.code) + '</div><div class="fw-semibold">' + esc(a.service) + '</div><div class="small">' + esc(a.centre) + '</div><div class="small text-muted">' + esc(a.address) + '</div><div class="small mt-1"><i class="bi bi-calendar3"></i> ' + esc(a.date) + ' at ' + esc(a.time) + '</div>';
+    document.getElementById('doneActions').innerHTML =
+      '<button class="btn btn-success js-wa" data-phone="' + esc(a.whatsapp) + '" data-service="' + esc(a.service) + '" data-appt="' + esc(a.code) + '"><i class="bi bi-whatsapp"></i> Contact operator on WhatsApp</button>' +
+      '<a class="btn btn-verify" href="/verify?service=' + a.service_id + '&centre=' + a.centre_id + '">VERIFY BEFORE YOU LEAVE</a>' +
+      '<button class="btn btn-light" onclick="location.reload()">Done</button>';
+    var m = new bootstrap.Modal(document.getElementById('doneModal'), { backdrop: 'static' }); m.show();
+  });
+});
+
+document.querySelectorAll('.cancel-btn').forEach(function (b) {
+  b.addEventListener('click', function () { if (confirm('Cancel this appointment?')) act(b, '/api/appointments/' + b.dataset.id + '/cancel'); });
+});
+
+(function init() {
+  var first = document.querySelector('.date-btn');
+  if (first) first.click();
+  if (svcSel.value) fillCentres();
+  else if (preCentre) {
+    var c = CENTRES.filter(function (x) { return x.id === preCentre; })[0];
+    if (c && c.service_ids.length) { svcSel.value = c.service_ids[0]; fillCentres(); }
+  }
+})();
+</script>
+{% endblock %}

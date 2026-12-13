@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Profile{% endblock %}
+{% block page_title %}Profile{% endblock %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="cs-card"><div class="cs-card-body">
+      <div class="cs-card-title"><i class="bi bi-person-circle"></i> Your details</div>
+      <form id="profileForm" novalidate>
+        <div class="mb-3"><label class="form-label small fw-semibold">Mobile number</label><input class="form-control" value="{{ user.mobile }}" disabled></div>
+        <div class="mb-3"><label class="form-label small fw-semibold" for="pName">Full name</label><input class="form-control" id="pName" maxlength="60" value="{{ user.name }}" required></div>
+        <div class="mb-3"><label class="form-label small fw-semibold" for="pAddr">Address</label><textarea class="form-control" id="pAddr" rows="2" maxlength="200">{{ user.address }}</textarea></div>
+        <div class="mb-3"><label class="form-label small fw-semibold" for="pLang">Preferred language</label>
+          <select class="form-select" id="pLang">{% for l in languages %}<option {{ 'selected' if l == user.language }}>{{ l }}</option>{% endfor %}</select></div>
+        <button class="btn btn-primary" type="submit">Save changes</button>
+      </form>
+    </div></div>
+  </div>
+  <div class="col-lg-6">
+    <div class="cs-card"><div class="cs-card-body">
+      <div class="cs-card-title"><i class="bi bi-key"></i> Change password</div>
+      <form id="pwForm" novalidate>
+        <div class="mb-3"><label class="form-label small fw-semibold" for="pCur">Current password</label><input class="form-control" type="password" id="pCur" required></div>
+        <div class="mb-3"><label class="form-label small fw-semibold" for="pNew">New password</label><input class="form-control" type="password" id="pNew" minlength="6" required></div>
+        <button class="btn btn-outline-primary" type="submit">Change password</button>
+      </form>
+    </div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('profileForm').addEventListener('submit', function (e) {
+  e.preventDefault();
+  act(e.target.querySelector('button'), '/api/profile', { name: pName.value, address: pAddr.value, language: pLang.value });
+});
+document.getElementById('pwForm').addEventListener('submit', function (e) {
+  e.preventDefault();
+  act(e.target.querySelector('button'), '/api/profile/password', { current: pCur.value, new: pNew.value }, { reload: false }).then(function (r) {
+    if (r.ok) e.target.reset();
+  });
+});
+</script>
+{% endblock %}
